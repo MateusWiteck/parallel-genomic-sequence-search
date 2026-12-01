@@ -28,7 +28,7 @@ def main():
                 names = list(programs)
                 order.shuffle(names)
                 for name in names:
-                    threads = 4 if name == "parallel" else 1
+                    threads = 4 if name.startswith("parallel") else 1
                     count, seconds = run_program(programs[name], pattern, target, threads)
                     matches = count == expected
                     failures += not matches

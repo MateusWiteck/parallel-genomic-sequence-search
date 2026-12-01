@@ -26,11 +26,12 @@ def compile_programs(build_dir: Path) -> dict[str, Path]:
         "reference": ROOT / "reference/busca-cadeia.c",
         "parallel": ROOT / "src/busca-paralela.c",
         "sequential-optimized": ROOT / "src/busca-cadeia-otimizado.c",
+        "parallel-optimized": ROOT / "src/busca-cadeia-otimizado-paralelo.c",
     }
 
     executables = {}
     for name, source in sources.items():
-        flags = ompflags if name == "parallel" else []
+        flags = ompflags if name.startswith("parallel") else []
         executable = build_dir / name
         subprocess.run(compiler + cflags + flags + [str(source), "-o", str(executable)], check=True)
         executables[name] = executable
@@ -82,6 +83,7 @@ def check_counts(programs: dict[str, Path], pattern: Path, target: Path) -> int:
         "reference": run_program(programs["reference"], pattern, target)[0],
         "parallel": run_program(programs["parallel"], pattern, target, threads=4)[0],
         "sequential-optimized": run_program(programs["sequential-optimized"], pattern, target)[0],
+        "parallel-optimized": run_program(programs["parallel-optimized"], pattern, target, threads=4)[0],
     }
     if len(set(counts.values())) != 1:
         raise RuntimeError(f"Count mismatch for {pattern.name} / {target.name}: {counts}")
@@ -111,11 +113,12 @@ def check_scaled_counts(programs: dict[str, Path], pattern: Path) -> None:
 def benchmark_configurations():
     """Yield (group, size, program, thread count) rows to time."""
     for size in SIZES:
-        for program, threads in (("reference", 1), ("parallel", 4), ("sequential-optimized", 1)):
+        for program, threads in (("reference", 1), ("parallel", 4), ("sequential-optimized", 1), ("parallel-optimized", 4)):
             yield f"size-{size}x", size, program, threads
 
-    for threads in THREAD_COUNTS:
-        yield "threads-200000x", 200000, "parallel", threads
+    for program in ("parallel", "parallel-optimized"):
+        for threads in THREAD_COUNTS:
+            yield "threads-200000x", 200000, program, threads
 
 
 def collect_timings(programs: dict[str, Path], pattern: Path, runs: int) -> list[dict[str, object]]:
