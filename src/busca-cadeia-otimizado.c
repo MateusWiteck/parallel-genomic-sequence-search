@@ -1,3 +1,5 @@
+#define _GNU_SOURCE
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,10 +42,7 @@ int main(int argc, char *argv[])
     char arq2[NOME_ARQ_SIZE];
     long ocorrencias;
     long i_seq;
-    int achou;
-    int primeira_seq;
-    long i_seq_segunda;
-    long linha,linha_seq_busca;
+    long linha;
     TIMER_CLEAR;
 
     // Abrir o arquivo da sequencia de cadeias buscada 
@@ -78,14 +77,20 @@ int main(int argc, char *argv[])
 printf("INICIO\n");
 fflush(stdout);
     // Obtem o tamanho e mapeia arquivo2 sem copiar o arquivo inteiro
-    if (fseek(f2, 0L, SEEK_END) != 0 || (arq2_size = ftell(f2)) < 0) {
-      perror("Tamanho do arquivo2");
-      fclose(f1);
-      fclose(f2);
+    struct stat info;
+    char pequeno[32768];
+    if (fstat(fileno(f2), &info) < 0) {
+      perror("fstat");
       return 1;
     }
-    arquivo2_mapeado = NULL;
-    if (arq2_size > 0) {
+    arq2_size = info.st_size;
+    printf("INICIO\n");
+    fflush(stdout);
+    if ((size_t)arq2_size <= sizeof pequeno) {
+      if (fread(pequeno, 1, arq2_size, f2) != (size_t)arq2_size)
+        return 1;
+      arquivo2_mapeado = pequeno;
+    } else {
       arquivo2_mapeado = mmap(NULL, (size_t)arq2_size, PROT_READ,
                              MAP_PRIVATE, fileno(f2), 0);
       if (arquivo2_mapeado == MAP_FAILED) {
@@ -114,7 +119,7 @@ fflush(stdout);
     }
     if (linha == 0 || (linha == MAX_LINHAS_arquivo1 && fgetc(f1) != EOF)) {
       fprintf(stderr, "Padrao vazio ou acima do limite de linhas\n");
-      if (arq2_size > 0)
+      if ((size_t)arq2_size > sizeof pequeno)
         munmap((void *)arquivo2_mapeado, (size_t)arq2_size);
       fclose(f1);
       fclose(f2);
@@ -122,31 +127,31 @@ fflush(stdout);
     }
     ocorrencias=0;
     i_seq=0;
-    while(i_seq< arq2_size){
-        achou=TRUE;
-        linha_seq_busca=0;
-        primeira_seq=FALSE;
-        while((linha_seq_busca< linha)&& (i_seq<arq2_size)){
-          
-           if ((achou=busca_linha(&i_seq,linha_seq_busca))==FALSE){
-         
-               break;
-}
-           else if (primeira_seq==FALSE) {
-               primeira_seq=TRUE;
-               i_seq_segunda=i_seq;
-           } 
-           linha_seq_busca++;
+    while (i_seq < arq2_size) {
+      // Localiza a primeira cadeia e verifica os limites da linha.
+      if (tamanhos_busca[0] > 0) {
+        const char *inicio = memmem(arquivo2_mapeado + i_seq, arq2_size - i_seq,
+                                    sequencia_busca[0], tamanhos_busca[0]);
+        if (inicio == NULL)
+          break;
+        i_seq = inicio - arquivo2_mapeado;
+        if (i_seq > 0 && inicio[-1] != '\n') {
+          i_seq++;
+          continue;
         }
-        if ((achou==TRUE)&& (linha_seq_busca>linha-1)) {
-          ocorrencias++;
-//        printf("achou %d   ocorrencias %d\n",achou,ocorrencias);
-        }
-        else if (primeira_seq==TRUE) {
-               i_seq=i_seq_segunda;
-              }
+      }
+      if (!busca_linha(&i_seq, 0))
+        continue;
+      long fim = i_seq;
+      long j = 1;
+      while (j < linha && fim < arq2_size && busca_linha(&fim, j))
+        j++;
+      if (j == linha) {
+        ocorrencias++;
+        i_seq = fim;
+      }
     }
-    if (arq2_size > 0)
+    if ((size_t)arq2_size > sizeof pequeno)
       munmap((void *)arquivo2_mapeado, (size_t)arq2_size);
     // Fecha os arquivos
     fclose(f1);
