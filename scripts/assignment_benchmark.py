@@ -26,6 +26,7 @@ def compile_programs(build_dir: Path) -> dict[str, Path]:
         "reference": ROOT / "reference/busca-cadeia.c",
         "parallel": ROOT / "src/busca-paralela.c",
         "sequential-optimized": ROOT / "src/busca-cadeia-otimizado.c",
+        "sequential-hash": ROOT / "src/busca-cadeia-otimizado-hash.c",
         "parallel-optimized": ROOT / "src/busca-cadeia-otimizado-paralelo.c",
     }
 
@@ -83,6 +84,7 @@ def check_counts(programs: dict[str, Path], pattern: Path, target: Path) -> int:
         "reference": run_program(programs["reference"], pattern, target)[0],
         "parallel": run_program(programs["parallel"], pattern, target, threads=4)[0],
         "sequential-optimized": run_program(programs["sequential-optimized"], pattern, target)[0],
+        "sequential-hash": run_program(programs["sequential-hash"], pattern, target)[0],
         "parallel-optimized": run_program(programs["parallel-optimized"], pattern, target, threads=4)[0],
     }
     if len(set(counts.values())) != 1:
@@ -113,7 +115,8 @@ def check_scaled_counts(programs: dict[str, Path], pattern: Path) -> None:
 def benchmark_configurations():
     """Yield (group, size, program, thread count) rows to time."""
     for size in SIZES:
-        for program, threads in (("reference", 1), ("parallel", 4), ("sequential-optimized", 1), ("parallel-optimized", 4)):
+        for program, threads in (("reference", 1), ("parallel", 4), ("sequential-optimized", 1),
+                                 ("sequential-hash", 1), ("parallel-optimized", 4)):
             yield f"size-{size}x", size, program, threads
 
     for program in ("parallel", "parallel-optimized"):
