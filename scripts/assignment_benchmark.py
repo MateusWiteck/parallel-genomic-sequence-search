@@ -6,7 +6,6 @@ import shlex
 import statistics
 import subprocess
 import tempfile
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +14,7 @@ TARGET_DIR = ROOT / "test/files-to-match"
 INPUT_DIR = ROOT / "benchmarks/inputs"
 OUTPUT_DIR = ROOT / "benchmarks"
 COUNT_PATTERN = re.compile(r"Total de ocorrencias\s*=\s*(\d+)")
+TIME_PATTERN = re.compile(r"Tempo:\s*([0-9]+(?:\.[0-9]+)?)")
 SIZES = (1, 1000, 100000, 200000)
 THREAD_COUNTS = (1, 2, 4, 8)
 
@@ -44,7 +44,6 @@ def run_program(executable: Path, pattern: Path, target: Path, threads: int = 1)
     environment["OMP_NUM_THREADS"] = str(threads)
     environment["OMP_DYNAMIC"] = "FALSE"
 
-    start = time.perf_counter()
     result = subprocess.run(
         [str(executable), str(pattern), str(target)],
         check=True,
@@ -52,12 +51,13 @@ def run_program(executable: Path, pattern: Path, target: Path, threads: int = 1)
         text=True,
         env=environment,
     )
-    elapsed = time.perf_counter() - start
-
     match = COUNT_PATTERN.search(result.stdout)
     if match is None:
         raise RuntimeError(f"No occurrence count found in output from {executable}")
-    return int(match.group(1)), elapsed
+    time_match = TIME_PATTERN.search(result.stdout)
+    if time_match is None:
+        raise RuntimeError(f"No in-program timing found in output from {executable}")
+    return int(match.group(1)), float(time_match.group(1))
 
 
 def fixture_pairs() -> list[tuple[Path, Path]]:
